@@ -1577,5 +1577,70 @@ class EnsurePipTest(BaseTest):
         self.do_test_with_pip(True)
 
 
+class ReadRedirectFileTest(unittest.TestCase):
+
+    def test_utf8(self):
+        # XXX
+        ...
+
+    def test_absolute(self):
+        # XXX
+        ...
+
+    def test_relative(self):
+        # Test any relative path is resolved against the resolved .venv path.
+        # XXX
+        ...
+
+    def test_empty(self):
+        # XXX
+        ...
+
+    def test_newline_only(self):
+        # XXX
+        ...
+
+    def test_trailing_newline(self):
+        # XXX
+        ...
+
+    def test_not_a_venv(self):
+        # XXX
+        ...
+
+    @unittest.skipIf(os.name != "nt", "Windows only")
+    def test_posix_path(self):
+        # XXX
+        ...
+
+
+class WriteRedirectFileTest(unittest.TestCase):
+
+    def test_empty(self):
+        # XXX
+        ...
+
+    def test_utf8(self):
+        # XXX
+        ...
+
+    def test_absolute(self):
+        # XXX
+        ...
+
+    def test_relative(self):
+        # Test any relative path is resolved against the resolved .venv path.
+        # XXX
+        ...
+
+    def test_newline(self):
+        # XXX
+        ...
+
+    def test_target_is_a_venv(self):
+        # XXX
+        ...
+
+
 if __name__ == "__main__":
     unittest.main()
