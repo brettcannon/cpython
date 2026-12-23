@@ -6,6 +6,7 @@ Licensed to the PSF under a contributor agreement.
 """
 import logging
 import os
+import pathlib
 import re
 import shutil
 import subprocess
@@ -14,6 +15,8 @@ import sysconfig
 import types
 import shlex
 
+
+DEFAULT_NAME = '.venv'
 
 CORE_VENV_DEPS = ('pip',)
 logger = logging.getLogger(__name__)
@@ -636,6 +639,58 @@ def create(env_dir, system_site_packages=False, clear=False,
                          prompt=prompt, upgrade_deps=upgrade_deps,
                          scm_ignore_files=scm_ignore_files)
     builder.create(env_dir)
+
+
+def read_redirect_file(dir):
+    """Read a ``.venv`` redirect file in *dir* and return the path.
+
+    If a relative path is used in the redirect file, it is resolved against the
+    directory containing physical path of the file.
+
+    If the redirect file is empty or only contains a newline, raises
+    ValueError. If the resulting virtual environment does not exist, raises
+    FileNotFoundError.
+    """
+    dir_path = pathlib.Path(dir)
+    redirect_file = (dir_path / DEFAULT_NAME).resolve()
+    venv_location = redirect_file.read_text(encoding='utf-8', newline='')
+    if not venv_location:
+        raise ValueError('Redirect file is empty')
+    for newline in ['\r\n', '\n']:
+        if venv_location.endswith(newline):
+            venv_location = venv_location.removesuffix(newline)
+            break
+    if not venv_location:
+        raise ValueError('Redirect file is only newlines')
+
+    location = redirect_file.parent / venv_location
+    pyvenv_path = location / 'pyvenv.cfg'
+    if not pyvenv_path.exists():
+        raise FileNotFoundError(f'{pyvenv_path} does not exist')
+    return location
+
+
+def write_redirect_file(dir, target):
+    """Write a ``.venv`` redirect file in *dir* that points to *target*.
+
+    If *target* is not a valid virtual environment, raises FileNotFoundError.
+    ValueError is raised if the target contains newlines or is empty.
+    """
+    if not target:
+        raise ValueError('Target cannot be empty')
+    # Encode ahead of time to avoid wiping out the file for writing, only to
+    # find out the contents can't be encoded.
+    contents = os.fsdecode(target).encode('utf-8')
+    if b'\n' in contents or b'\r' in contents:
+        raise ValueError('Target contains newlines')
+    # Reading resolves against the physical path.
+    redirect_file_path = (pathlib.Path(dir) / DEFAULT_NAME).resolve()
+
+    pyvenv_path = redirect_file_path.parent / os.fsdecode(target) / 'pyvenv.cfg'
+    if not pyvenv_path.exists():
+        raise FileNotFoundError(f'{pyvenv_path} does not exist')
+
+    redirect_file_path.write_bytes(contents)
 
 
 def main(args=None):
