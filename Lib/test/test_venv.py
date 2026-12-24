@@ -44,6 +44,17 @@ requireVenvCreate = unittest.skipUnless(
 if is_android or is_apple_mobile or is_wasm32:
     raise unittest.SkipTest("venv is not available on this platform")
 
+# For tests that require full Unicode support in the filesystem.
+MULTIBYTE_CHAR = "🐍"
+try:
+    fs_supports_multibyte = os.fsdecode(os.fsencode(MULTIBYTE_CHAR)) == MULTIBYTE_CHAR
+except UnicodeError:
+    fs_supports_multibyte = False
+requireMultibyteUnicodeFS = unittest.skipUnless(
+    fs_supports_multibyte,
+    'filesystem does not support multibyte Unicode')
+del fs_supports_multibyte
+
 @requires_subprocess()
 def check_output(cmd, encoding=None):
     p = subprocess.Popen(cmd,
@@ -1577,7 +1588,7 @@ class EnsurePipTest(BaseTest):
         self.do_test_with_pip(True)
 
 
-class ReadRedirectFileTest(unittest.TestCase):
+class RedirectFileBase(unittest.TestCase):
 
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
@@ -1590,6 +1601,9 @@ class ReadRedirectFileTest(unittest.TestCase):
 
     def tearDown(self):
         self.temp_dir.cleanup()
+
+
+class ReadRedirectFileTest(RedirectFileBase):
 
     def write_redirect(self, contents):
         with open(self.proj_path / venv.DEFAULT_NAME, "w", encoding="utf-8") as file:
@@ -1608,16 +1622,21 @@ class ReadRedirectFileTest(unittest.TestCase):
 
         self.assertEqual(given.resolve(), self.venv_path)
 
+    @unittest.skipIf(not can_symlink(), 'Needs symlinks')
+    def test_symlinked_redirect_file(self):
+        relative_path = self.venv_path.relative_to(self.proj_path, walk_up=True)
+        self.write_redirect(os.fsdecode(relative_path))
+        deeper_proj_dir = self.proj_path / "sub"
+        deeper_proj_dir.mkdir()
+        symlink = deeper_proj_dir / venv.DEFAULT_NAME
+        symlink.symlink_to(self.proj_path / venv.DEFAULT_NAME)
+        given = venv.read_redirect_file(deeper_proj_dir)
+
+        self.assertEqual(given.resolve(), self.venv_path)
+
+    @requireMultibyteUnicodeFS
     def test_utf8(self):
-        multibyte_char = "🐍"
-        try:
-            roundtrips = os.fsdecode(os.fsencode(multibyte_char)) == multibyte_char
-        except UnicodeError:
-            self.skipTest("filesystem doesn't support utf-8")
-        else:
-            if not roundtrips:
-                self.skipTest("filesystem doesn't support utf-8")
-        utf8_path = self.venv_path.parent / multibyte_char
+        utf8_path = self.venv_path.parent / MULTIBYTE_CHAR
         utf8_path = self.venv_path.rename(utf8_path)
         self.write_redirect(os.fsdecode(utf8_path))
         given = venv.read_redirect_file(self.proj_path)
@@ -1658,33 +1677,75 @@ class ReadRedirectFileTest(unittest.TestCase):
 
         self.assertEqual(given, self.venv_path)
 
+    def test_str_path(self):
+        self.write_redirect(os.fsdecode(self.venv_path))
+        given = venv.read_redirect_file(os.fsdecode(self.proj_path))
 
-class WriteRedirectFileTest(unittest.TestCase):
+        self.assertEqual(given, self.venv_path)
+
+
+class WriteRedirectFileTest(RedirectFileBase):
+
+    def read_redirect(self, dir=None):
+        dir = dir or self.proj_path
+        with open(dir / venv.DEFAULT_NAME, "r", encoding="utf-8") as file:
+            return pathlib.Path(file.read())
 
     def test_absolute(self):
-        # XXX
-        ...
+        venv.write_redirect_file(self.proj_path, self.venv_path)
+        given = self.read_redirect()
+
+        self.assertEqual(given, self.venv_path)
 
     def test_relative(self):
-        # Test any relative path is resolved against the resolved .venv path.
-        # XXX
-        ...
+        relative_path = self.venv_path.relative_to(self.proj_path, walk_up=True)
+        venv.write_redirect_file(self.proj_path, relative_path)
+        given = self.proj_path / self.read_redirect()
+
+        self.assertEqual(given.resolve(), self.venv_path)
+
+    @unittest.skipIf(not can_symlink(), 'Needs symlinks')
+    def test_symlinked_redirect_file(self):
+        relative_path = self.venv_path.relative_to(self.proj_path, walk_up=True)
+        deeper_proj_dir = self.proj_path / "sub"
+        deeper_proj_dir.mkdir()
+        symlink = deeper_proj_dir / venv.DEFAULT_NAME
+        symlink.symlink_to(self.proj_path / venv.DEFAULT_NAME)
+        venv.write_redirect_file(deeper_proj_dir, relative_path)
+        given = self.proj_path / self.read_redirect(deeper_proj_dir)
+
+        self.assertEqual(given.resolve(), self.venv_path)
 
     def test_empty(self):
-        # XXX
-        ...
+        with self.assertRaises(ValueError):
+            venv.write_redirect_file(self.proj_path, "")
 
+    @requireMultibyteUnicodeFS
     def test_utf8(self):
-        # XXX
-        ...
+        utf8_path = self.venv_path.parent / MULTIBYTE_CHAR
+        utf8_path = self.venv_path.rename(utf8_path)
+        venv.write_redirect_file(self.proj_path, os.fsdecode(utf8_path))
+        given = self.read_redirect()
+
+        self.assertEqual(given, utf8_path)
 
     def test_newline(self):
-        # XXX
-        ...
+        for newline in ["\n", "\r\n"]:
+            with self.subTest(newline=newline):
+                with self.assertRaises(ValueError):
+                    venv.write_redirect_file(self.proj_path, newline)
 
-    def test_target_is_a_venv(self):
-        # XXX
-        ...
+    def test_target_is_not_a_venv(self):
+        (self.venv_path / "pyvenv.cfg").unlink()
+        with self.assertRaises(FileNotFoundError):
+            venv.write_redirect_file(self.proj_path, self.venv_path)
+
+    def test_str_paths(self):
+        venv.write_redirect_file(os.fsdecode(self.proj_path),
+                                 os.fsdecode(self.venv_path))
+        given = self.read_redirect()
+
+        self.assertEqual(given, self.venv_path)
 
 
 if __name__ == "__main__":
