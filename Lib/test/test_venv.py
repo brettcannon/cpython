@@ -1579,57 +1579,102 @@ class EnsurePipTest(BaseTest):
 
 class ReadRedirectFileTest(unittest.TestCase):
 
-    def test_utf8(self):
-        # XXX
-        ...
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        temp_path = pathlib.Path(self.temp_dir.name)
+        self.proj_path = temp_path / "proj"
+        self.proj_path.mkdir()
+        self.venv_path = temp_path / "virtual_envs" / "my-venv"
+        self.venv_path.mkdir(parents=True)
+        (self.venv_path / "pyvenv.cfg").touch()
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def write_redirect(self, contents):
+        with open(self.proj_path / venv.DEFAULT_NAME, "w", encoding="utf-8") as file:
+            file.write(contents)
 
     def test_absolute(self):
-        # XXX
-        ...
+        self.write_redirect(os.fsdecode(self.venv_path))
+        given = venv.read_redirect_file(self.proj_path)
+
+        self.assertEqual(given, self.venv_path)
 
     def test_relative(self):
-        # Test any relative path is resolved against the resolved .venv path.
-        # XXX
-        ...
+        relative_path = self.venv_path.relative_to(self.proj_path, walk_up=True)
+        self.write_redirect(os.fsdecode(relative_path))
+        given = venv.read_redirect_file(self.proj_path)
+
+        self.assertEqual(given.resolve(), self.venv_path)
+
+    def test_utf8(self):
+        multibyte_char = "🐍"
+        try:
+            roundtrips = os.fsdecode(os.fsencode(multibyte_char)) == multibyte_char
+        except UnicodeError:
+            self.skipTest("filesystem doesn't support utf-8")
+        else:
+            if not roundtrips:
+                self.skipTest("filesystem doesn't support utf-8")
+        utf8_path = self.venv_path.parent / multibyte_char
+        utf8_path = self.venv_path.rename(utf8_path)
+        self.write_redirect(os.fsdecode(utf8_path))
+        given = venv.read_redirect_file(self.proj_path)
+
+        self.assertEqual(given, utf8_path)
 
     def test_empty(self):
-        # XXX
-        ...
+        self.write_redirect("")
+
+        with self.assertRaises(ValueError):
+            venv.read_redirect_file(self.proj_path)
 
     def test_newline_only(self):
-        # XXX
-        ...
+        for newline in ("\n", "\r\n"):
+            with self.subTest(newline=newline):
+                self.write_redirect(newline)
+
+                with self.assertRaises(ValueError):
+                    venv.read_redirect_file(self.proj_path)
 
     def test_trailing_newline(self):
-        # XXX
-        ...
+        self.write_redirect(os.fsdecode(self.venv_path) + "\n")
+        given = venv.read_redirect_file(self.proj_path)
+
+        self.assertEqual(given, self.venv_path)
 
     def test_not_a_venv(self):
-        # XXX
-        ...
+        self.write_redirect(os.fsdecode(self.venv_path))
+        (self.venv_path / "pyvenv.cfg").unlink()
+
+        with self.assertRaises(FileNotFoundError):
+            venv.read_redirect_file(self.proj_path)
 
     @unittest.skipIf(os.name != "nt", "Windows only")
     def test_posix_path(self):
-        # XXX
-        ...
+        self.write_redirect(self.venv_path.as_posix())
+        given = venv.read_redirect_file(self.proj_path)
+
+        self.assertEqual(given, self.venv_path)
 
 
 class WriteRedirectFileTest(unittest.TestCase):
 
-    def test_empty(self):
-        # XXX
-        ...
-
-    def test_utf8(self):
-        # XXX
-        ...
-
     def test_absolute(self):
         # XXX
         ...
 
     def test_relative(self):
         # Test any relative path is resolved against the resolved .venv path.
+        # XXX
+        ...
+
+    def test_empty(self):
+        # XXX
+        ...
+
+    def test_utf8(self):
         # XXX
         ...
 
