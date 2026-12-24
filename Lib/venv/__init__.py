@@ -652,6 +652,7 @@ def read_redirect_file(dir):
     FileNotFoundError.
     """
     dir_path = pathlib.Path(dir)
+    # Resolve against the physical path of the redirect file.
     redirect_file = (dir_path / DEFAULT_NAME).resolve()
     venv_location = redirect_file.read_text(encoding='utf-8', newline='')
     if not venv_location:
